@@ -31,8 +31,8 @@
 00009.en=Transaction limit exceeded. Please try again later.
 00009.ja=取引限度額を超えました。後でもう一度お試しください。
 
-00010.en=Transaction limit exceeded.
-00010.ja=取引限度額を超えました。
+00010.en=You have reached the transaction limit of JPY {0}.
+00010.ja=取引上限額（{0}円）に達しました。
 
 00016.en=Maximum {0} JPY per transaction exceeded.
 00016.ja=1回の取引上限 {0} 円を超えました。
