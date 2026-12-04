@@ -50,7 +50,7 @@ public final class CoinHubAtmErrors {
         defaults.put(CODE_S12_IDENTITY_MISMATCH, "This fingerprint is already registered to a different name.");
         defaults.put(CODE_S12_UNAVAILABLE, "The fingerprint identity check could not be completed. Please try again later.");
         defaults.put(CODE_S2_MISSING_ADDRESS, "The coin or destination wallet address is missing.");
-        defaults.put(CODE_S2_FINGERPRINT_DENIED, "This wallet address is already registered to a different fingerprint.");
+        defaults.put(CODE_S2_FINGERPRINT_DENIED, "This wallet address is already owned by another identity.");
         defaults.put(CODE_S2_FINGERPRINT_UNAVAILABLE, "The wallet fingerprint check could not be completed. Please try again later.");
         defaults.put(CODE_S2_LEDGER_UNAVAILABLE, "The purchase history could not be loaded. Please try again later.");
         defaults.put(CODE_S2_LIMIT_TRY_LATER, "The 3-hour limit of {0} JPY has been reached. Please try again later.");

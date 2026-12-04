@@ -139,7 +139,7 @@ public class CoinHubSecurityListener implements ITransactionListener {
                     FingerprintCheckResponse walletCheck = api.checkFingerprint(
                         apiKey, new FingerprintCheckRequest(address, current.fingerprint));
                     if (walletCheck != null && Boolean.FALSE.equals(walletCheck.allowed)) {
-                        log.warn("[Security] DENY prep identity={} address={} wallet belongs to another fingerprint", identityId, address);
+                        log.warn("[Security] DENY prep identity={} address={} wallet already owned by another identity", identityId, address);
                         prep.setErrorMessage(CoinHubAtmErrors.msg(ctx, CoinHubAtmErrors.CODE_S2_FINGERPRINT_DENIED, language));
                         return false;
                     }
@@ -358,18 +358,7 @@ public class CoinHubSecurityListener implements ITransactionListener {
             log.warn("[Security] ledger API not configured, skip create");
             return;
         }
-        byte[] fingerPrintBytes = null;
-        String fingerPrintFileName = null;
-        IIdentity identity = ctx.findIdentityByIdentityId(td.getIdentityPublicId());
-        if (identity != null && identity.getIdentityPieces() != null) {
-            for (IIdentityPiece piece : identity.getIdentityPieces()) {
-                if (piece.getPieceType() == IIdentityPiece.TYPE_FINGERPRINT && piece.getData() != null) {
-                    fingerPrintBytes = piece.getData();
-                    fingerPrintFileName = piece.getFilename();
-                    break;
-                }
-            }
-        }
+        IIdentityPiece fingerprint = firstFingerprint(ctx.findIdentityByIdentityId(td.getIdentityPublicId()));
         CreateLedgerRequest request = new CreateLedgerRequest();
         String rid = td.getRemoteTransactionId() != null ? td.getRemoteTransactionId() : "";
         request.tx_id = rid;
@@ -378,8 +367,8 @@ public class CoinHubSecurityListener implements ITransactionListener {
         request.transaction_type = td.getType() == ITransactionDetails.TYPE_BUY_CRYPTO ? "CREDIT" : "DEBIT";
         request.status = String.valueOf(td.getStatus());
         request.identity_id = td.getIdentityPublicId();
-        request.fingerprint_data = fingerPrintBytes != null ? Base64.getEncoder().encodeToString(fingerPrintBytes) : null;
-        request.fingerprint_filename = fingerPrintFileName;
+        request.fingerprint_data = fingerprint == null ? null : Base64.getEncoder().encodeToString(fingerprint.getData());
+        request.fingerprint_filename = fingerprint == null ? null : fingerprint.getFilename();
         request.address = td.getCryptoAddress();
         LedgerEntry created = api.createLedgerTransaction(apiKey, request);
         log.info("[Security] ledger created tx_id={} identity={} entry={}", rid, request.identity_id, created);
@@ -416,9 +405,6 @@ public class CoinHubSecurityListener implements ITransactionListener {
 
         CreateCustomerRequest request = new CreateCustomerRequest();
         for (IIdentityPiece piece : identity.getIdentityPieces()) {
-            if (piece.getPieceType() == IIdentityPiece.TYPE_FINGERPRINT && piece.getData() != null && isBlank(request.fingerprint)) {
-                request.fingerprint = Base64.getEncoder().encodeToString(piece.getData());
-            }
             if (piece.getPieceType() == IIdentityPiece.TYPE_EMAIL && piece.getEmailAddress() != null) {
                 request.email = piece.getEmailAddress();
             }
@@ -451,6 +437,11 @@ public class CoinHubSecurityListener implements ITransactionListener {
                     request.occupation = piece.getOccupation();
                 }
             }
+        }
+
+        IIdentityPiece fingerprint = firstFingerprint(identity);
+        if (fingerprint != null) {
+            request.fingerprint = Base64.getEncoder().encodeToString(fingerprint.getData());
         }
 
         fillCustomerCustomFields(request, identityId);
@@ -538,14 +529,11 @@ public class CoinHubSecurityListener implements ITransactionListener {
         if (identity == null || identity.getIdentityPieces() == null) {
             return null;
         }
-        String fingerprint = null;
         String firstName = null;
         String lastName = null;
         String birthOfDate = null;
         for (IIdentityPiece piece : identity.getIdentityPieces()) {
-            if (piece.getPieceType() == IIdentityPiece.TYPE_FINGERPRINT && piece.getData() != null) {
-                fingerprint = Base64.getEncoder().encodeToString(piece.getData());
-            } else if (piece.getPieceType() == IIdentityPiece.TYPE_PERSONAL_INFORMATION) {
+            if (piece.getPieceType() == IIdentityPiece.TYPE_PERSONAL_INFORMATION) {
                 if (isBlank(firstName) && !isBlank(piece.getFirstname())) {
                     firstName = piece.getFirstname().trim();
                 }
@@ -557,10 +545,30 @@ public class CoinHubSecurityListener implements ITransactionListener {
                 }
             }
         }
+        IIdentityPiece fingerprint = firstFingerprint(identity);
         if (fingerprint == null) {
             return null;
         }
-        return new FingerprintIdentityCheckRequest(identityId, address, fingerprint, firstName, lastName, birthOfDate);
+        return new FingerprintIdentityCheckRequest(
+            identityId,
+            address,
+            Base64.getEncoder().encodeToString(fingerprint.getData()),
+            firstName,
+            lastName,
+            birthOfDate);
+    }
+
+    /** The enrolled fingerprint file. Later scans on the same identity stay on later pieces. */
+    private static IIdentityPiece firstFingerprint(IIdentity identity) {
+        if (identity == null || identity.getIdentityPieces() == null) {
+            return null;
+        }
+        for (IIdentityPiece piece : identity.getIdentityPieces()) {
+            if (piece.getPieceType() == IIdentityPiece.TYPE_FINGERPRINT && piece.getData() != null) {
+                return piece;
+            }
+        }
+        return null;
     }
 
     private static HttpStatusIOException httpStatus(Throwable error) {
